@@ -37,6 +37,7 @@ tcgdexApi.client.defaults.adapter = async (config) => {
 };
 
 const handler = importRouter.stack.find(layer => layer.route?.path === '/import').route.stack[0].handle;
+const exportHandler = importRouter.stack.find(layer => layer.route?.path === '/export').route.stack[0].handle;
 async function importCsv(data, extra = {}) {
   const res = {
     statusCode: 200,
@@ -95,6 +96,39 @@ async function main() {
   const plain = await importCsv(['Name,Set,Number,Quantity', 'Sprigatito,Scarlet & Violet,1,1'].join('\n'));
   assert.strictEqual(plain.body.count, 1);
   assert.strictEqual((await db.get(`SELECT list_type FROM collection ORDER BY id DESC LIMIT 1`)).list_type, 'collection');
+
+  // 6. An export round-trips the list type: re-importing a backup must not turn
+  //    wishlist cards into owned ones. Both the internal CSV and the JSON export.
+  const byList = async () => (await db.all(
+    `SELECT list_type, COUNT(*) n FROM collection GROUP BY list_type ORDER BY list_type`))
+    .map(r => `${r.list_type}:${r.n}`).join(',');
+  assert.strictEqual(await byList(), 'collection:4,wishlist:2');
+  for (const format of ['csv', 'json']) {
+    const exported = await exportAs(format);
+    await db.run(`DELETE FROM collection`);
+    const back = fakeRes();
+    await handler({ body: { format: format === 'csv' ? 'internal' : 'json', data: exported },
+      user: { id: 1, tcg_api_key: '' } }, back);
+    assert.strictEqual(back.statusCode, 200, JSON.stringify(back.body));
+    assert.strictEqual(await byList(), 'collection:4,wishlist:2', `${format} export round-trips list_type`);
+  }
+}
+
+function fakeRes() {
+  return {
+    statusCode: 200, headers: {},
+    status(code) { this.statusCode = code; return this; },
+    setHeader(k, v) { this.headers[k] = v; },
+    json(body) { this.body = body; return this; },
+    send(body) { this.body = body; return this; },
+  };
+}
+
+async function exportAs(format) {
+  const res = fakeRes();
+  await exportHandler({ query: { format }, user: { id: 1 } }, res);
+  assert.strictEqual(res.statusCode, 200, JSON.stringify(res.body));
+  return res.body;
 }
 
 main()

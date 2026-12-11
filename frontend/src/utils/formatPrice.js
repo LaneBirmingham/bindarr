@@ -56,18 +56,25 @@ const notify = (name, detail) => {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(name, { detail }));
 };
 
-// Last-known rates first (so the first paint is already right, and the app works
-// offline), then the server's. Failure is silent: the cached or USD display stands.
+// Fingerprint of the loaded rates, so a refresh that changes nothing stays silent.
+const ratesKey = () => (rates ? JSON.stringify([rates, ratesMeta && ratesMeta.as_of]) : null);
+
+// Last-known rates are applied at module load, so the first paint is already
+// converted (and the app works offline) without a remount.
+setRates(readCachedRates());
+
+// Then the server's. Listeners (App remounts the current view) are only told when
+// the rates actually changed: an unchanged refresh must not throw away open state.
+// Failure is silent: the cached or USD display stands.
 export const loadRates = async () => {
-  const cached = readCachedRates();
-  if (cached && setRates(cached)) notify('bindarr_currency_change');
   try {
     const res = await fetch('/api/fx');
     if (!res.ok) return;
     const payload = await res.json();
+    const before = ratesKey();
     if (!setRates(payload)) return;
     try { localStorage.setItem(RATES_KEY, JSON.stringify(payload)); } catch { /* storage unavailable */ }
-    notify('bindarr_currency_change');
+    if (ratesKey() !== before) notify('bindarr_currency_change');
   } catch { /* offline: keep what we have */ }
 };
 

@@ -389,7 +389,7 @@ Restore by dropping the file back into the volume with the container stopped. In
 
 ## Development
 
-Node 18+ and npm 9+.
+Node 20.19+ (or 22.12+) and npm 9+.
 
 ```bash
 npm run install:all

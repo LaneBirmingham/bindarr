@@ -88,6 +88,7 @@ router.get('/export', async (req, res) => {
         c.printing,
         c.language,
         c.purchase_price,
+        c.list_type,
         c.added_at,
         cc.id as card_id,
         cc.game,

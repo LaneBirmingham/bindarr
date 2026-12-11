@@ -16,6 +16,8 @@ const EXPORT_STRATEGIES = {
     'Condition': item.condition || 'Near Mint',
     'Printing': item.printing || 'Normal',
     'Language': item.language || 'English',
+    // Read back by the import: without it a re-imported wishlist row becomes owned.
+    'List Type': item.list_type || 'collection',
     'Purchase Price': item.purchase_price || 0,
     'Market Price': item.price_status === 'unavailable' ? '' : (item.price_trend || item.market_price || 0),
     'Price Status': item.price_status || '',
